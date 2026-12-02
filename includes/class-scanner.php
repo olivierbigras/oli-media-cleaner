@@ -681,6 +681,18 @@ class OLIMC_Scanner {
      * media being checked, and the rows that remain go through the very parser the scan uses. In a batch the tables are
      * read once for all the media of the batch.
      */
+    /**
+     * SQL that leaves out the custom fields of revisions: ACF copies a post's fields to each revision, so a media that
+     * left the page would stay "used" for as long as its old revisions exist.
+     *
+     * @param string $col Post ID column of the meta table.
+     * @return string An "AND ..." fragment.
+     */
+    private function revision_meta_exclusion( $col = 'post_id' ) {
+        global $wpdb;
+        return " AND NOT EXISTS (SELECT 1 FROM {$wpdb->posts} olimc_rev WHERE olimc_rev.ID = {$col} AND olimc_rev.post_type = 'revision')"; // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- identifiers only.
+    }
+
     private function collect_meta_sources() {
         if ($this->usage_check_id === null || ! $this->begin_usage_query()) {
             return;
@@ -867,6 +879,9 @@ class OLIMC_Scanner {
             }
             if ($full) {
                 $where[] = str_replace('`__V__`', '`' . $val_col . '`', $gate);
+            }
+            if ($table === $wpdb->postmeta) {
+                $where[] = substr($this->revision_meta_exclusion("post_id"), 5);
             }
             $last = 0;
             do {
@@ -1406,38 +1421,35 @@ class OLIMC_Scanner {
      */
     private function meta_value_references_attachment( $value, $id ) {
         $id = (int) $id;
+        if ($id <= 0) {
+            return false;
+        }
         if (is_array($value) || is_object($value)) {
             $value = function_exists('maybe_serialize') ? maybe_serialize($value) : serialize($value);
         }
         if ( ! is_string($value) && ! is_numeric($value)) {
             return false;
         }
-        $value = (string) $value;
-        if ($value === (string) $id || (int) $value === $id) {
-            return true;
-        }
-        if (preg_match('/(?:^|,)' . $id . '(?:,|$)/', $value)) {
-            return true;
-        }
-        if (preg_match('/i:' . $id . ';/', $value)) {
-            return true;
-        }
-        if (preg_match('/s:\d+:"' . $id . '"/', $value)) {
-            return true;
-        }
-        if (preg_match('/"id"\s*:\s*' . $id . '(?!\d)/', $value)) {
-            return true;
-        }
         $paths = $this->attachment_relative_paths($id);
-        if ( ! is_array($paths)) {
-            return false;
-        }
-        foreach ($paths as $path) {
-            if ($path !== '' && strpos($value, $path) !== false) {
-                return true;
+        $path_set = [];
+        if (is_array($paths)) {
+            foreach ($paths as $path) {
+                if (is_string($path) && $path !== '') {
+                    $path_set[ $path ] = true;
+                    if (strpos((string) $value, $path) !== false) {
+                        return true;
+                    }
+                }
             }
         }
-        return false;
+        $resolve = static function ( $path ) use ( $id, $path_set ) {
+            return isset($path_set[ $path ]) ? $id : 0;
+        };
+        $is_id = static function ( $found ) use ( $id ) {
+            return (int) $found === $id;
+        };
+        $found = OLIMC_Media_Usage_Parser::extract_attachment_ids_from_value($value, $resolve, $is_id, false);
+        return in_array($id, $found, true);
     }
 
     /**
@@ -1491,8 +1503,8 @@ class OLIMC_Scanner {
             '%,' . $wpdb->esc_like( (string) $id) . ',%',
             '%,' . $wpdb->esc_like( (string) $id)
         );
-        $where_sql = '(' . implode(' OR ', $key_parts) . ') AND ' . $value_sql;
-        // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $where_sql is assembled from $wpdb->prepare() fragments.
+        $where_sql = '(' . implode(' OR ', $key_parts) . ') AND ' . $value_sql . $this->revision_meta_exclusion('post_id');
+        // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $where_sql is assembled from $wpdb->prepare() fragments plus an identifier-only revision exclusion.
         $row = $wpdb->get_results(
             "SELECT meta_key, meta_value FROM {$wpdb->postmeta} WHERE {$where_sql} LIMIT 1" // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $where_sql is $wpdb->prepare() fragments.
         );

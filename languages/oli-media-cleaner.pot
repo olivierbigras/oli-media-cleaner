@@ -2,7 +2,7 @@
 # This file is distributed under the GPL-2.0-or-later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Oli Media Cleaner 2.0.0\n"
+"Project-Id-Version: Oli Media Cleaner 2.0.2\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/oli-media-cleaner\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1049,4 +1049,48 @@ msgstr ""
 
 #: assets/js/admin.js:1162
 msgid "Report copied."
+msgstr ""
+
+#: includes/class-admin.php
+msgid "It is marked as protected (\"Keep\"). Untick \"Keep\" on the media screen first."
+msgstr ""
+
+#: includes/class-admin.php
+msgid "Its file is shared with another media: deleting it would break that media."
+msgstr ""
+
+#: includes/class-admin.php
+msgid "The check of where it is used could not finish, so it is kept to be safe. Try again in a moment."
+msgstr ""
+
+#: includes/class-admin.php
+msgid "No scan has run yet, so the plugin cannot tell whether it is used. Run a scan, or check where it is used."
+msgstr ""
+
+#: includes/class-admin.php
+msgid "It is still used on the site. Remove it from the places that use it first, then delete it."
+msgstr ""
+
+#: includes/class-admin.php
+msgid "A rule on this site keeps it."
+msgstr ""
+
+#: includes/class-admin.php
+msgid "This media was not deleted on purpose (Oli Media Cleaner protects media that are still used)."
+msgstr ""
+
+#: includes/class-admin.php
+msgid "Used in:"
+msgstr ""
+
+#: includes/class-admin.php
+msgid "The place is not a post or a page (a setting, a widget, a term or a theme file)."
+msgstr ""
+
+#: includes/class-admin.php
+msgid "Media kept"
+msgstr ""
+
+#: includes/class-admin.php
+msgid "This media was not deleted. If it is still used on the site, or protected, it is kept on purpose: remove it from the pages that use it first, then try again."
 msgstr ""

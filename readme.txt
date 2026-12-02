@@ -5,7 +5,7 @@ Tags: unused media, media library, cleanup, trash, images
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.0.1
+Stable tag: 2.0.2
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -174,6 +174,11 @@ Yes, one: `{prefix}olimc_results`, which holds the list of the last scan so that
 6. The same list on a phone
 
 == Changelog ==
+
+= 2.0.2 =
+* FIX: When a person deletes a media that is still in use (or protected, or shared, or whose check could not finish), the edit screen now says why and lists the posts or pages that use it, instead of the generic "Error in deleting the attachment." The Media Library alert uses the same wording.
+* FIX: Custom fields of revisions no longer count as a use, so a media removed from a page can be deleted once its revisions are the only remaining reference.
+* FIX: A number stored in a serialized meta value (a filesize, a width, an optimizer payload) is no longer taken for a media ID. Only values in an ID context count: known keys (id, image, attachment_id, ACF image/file/gallery fields…), a packed list of IDs, or (in custom fields) a numeric array key that is itself an attachment ID.
 
 = 2.0.1 =
 * FIX: On a narrow screen, hide the "Preview" column label that WordPress draws over the thumbnail (it was truncated to "Pr…", or "Ap…" in French).

@@ -1,7 +1,7 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: Oli Media Cleaner 2.0.0\n"
+"Project-Id-Version: Oli Media Cleaner 2.0.2\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/oli-media-cleaner\n"
 "POT-Creation-Date: 2026-11-18T18:18:23+00:00\n"
 "PO-Revision-Date: 2026-11-18 13:18\n"
@@ -1163,3 +1163,47 @@ msgstr "Aucune correspondance. Vérifiez l’orthographe."
 #: assets/js/admin.js:1162
 msgid "Report copied."
 msgstr "Rapport copié."
+
+#: includes/class-admin.php
+msgid "It is marked as protected (\"Keep\"). Untick \"Keep\" on the media screen first."
+msgstr "Il est marqué comme protégé (« Garder »). Décochez d'abord « Garder » sur l'écran du média."
+
+#: includes/class-admin.php
+msgid "Its file is shared with another media: deleting it would break that media."
+msgstr "Son fichier est partagé avec un autre média : le supprimer casserait cet autre média."
+
+#: includes/class-admin.php
+msgid "The check of where it is used could not finish, so it is kept to be safe. Try again in a moment."
+msgstr "La vérification de ses usages n'a pas pu se terminer; il est donc conservé par prudence. Réessayez dans un instant."
+
+#: includes/class-admin.php
+msgid "No scan has run yet, so the plugin cannot tell whether it is used. Run a scan, or check where it is used."
+msgstr "Aucune analyse n'a encore été faite : l'extension ne peut pas savoir s'il est utilisé. Lancez une analyse ou vérifiez où il est utilisé."
+
+#: includes/class-admin.php
+msgid "It is still used on the site. Remove it from the places that use it first, then delete it."
+msgstr "Il est encore utilisé sur le site. Retirez-le d'abord des endroits qui l'utilisent, puis supprimez-le."
+
+#: includes/class-admin.php
+msgid "A rule on this site keeps it."
+msgstr "Une règle de ce site le conserve."
+
+#: includes/class-admin.php
+msgid "This media was not deleted on purpose (Oli Media Cleaner protects media that are still used)."
+msgstr "Ce média n'a pas été supprimé volontairement (Oli Media Cleaner protège les médias encore utilisés)."
+
+#: includes/class-admin.php
+msgid "Used in:"
+msgstr "Utilisé dans :"
+
+#: includes/class-admin.php
+msgid "The place is not a post or a page (a setting, a widget, a term or a theme file)."
+msgstr "L'endroit n'est ni un article ni une page (réglage, widget, terme ou fichier du thème)."
+
+#: includes/class-admin.php
+msgid "Media kept"
+msgstr "Média conservé"
+
+#: includes/class-admin.php
+msgid "This media was not deleted. If it is still used on the site, or protected, it is kept on purpose: remove it from the pages that use it first, then try again."
+msgstr "Ce média n'a pas été supprimé. S'il est encore utilisé sur le site, ou protégé, il est conservé volontairement : retirez-le d'abord des pages qui l'utilisent, puis réessayez."

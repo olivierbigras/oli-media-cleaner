@@ -1,6 +1,6 @@
 # Oli Media Cleaner
 
-[![Version](https://img.shields.io/badge/version-2.0.0-blue)](https://github.com/olivierbigras/oli-media-cleaner/releases)
+[![Version](https://img.shields.io/badge/version-2.0.2-blue)](https://github.com/olivierbigras/oli-media-cleaner/releases)
 [![WordPress](https://img.shields.io/badge/WordPress-5.8%2B-green)](https://wordpress.org/)
 [![PHP](https://img.shields.io/badge/PHP-7.4%2B-purple)](https://php.net/)
 [![License](https://img.shields.io/badge/license-GPL--2.0--or--later-orange)](https://www.gnu.org/licenses/gpl-2.0.html)
