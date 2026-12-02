@@ -17,6 +17,9 @@ if command -v node >/dev/null 2>&1; then node --check assets/js/admin.js && echo
 echo "== parser tests =="
 php tests/run-tests.php
 
+echo "== PHPUnit =="
+phpunit --configuration phpunit.xml.dist
+
 echo "== protection tests =="
 php tests/run-protection-tests.php
 

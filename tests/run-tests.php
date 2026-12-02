@@ -176,6 +176,105 @@ $site_url = 'https://example.com/app/uploads/sites/3/2024/06/tour-poster.jpg';
 $ids      = OLIMC_Media_Usage_Parser::extract_attachment_ids_from_value( $site_url, $resolve_bedrock, $is_attachment );
 olimc_test_assert( in_array( 37455, $ids, true ), 'multisite upload URL resolves with or without the sites prefix' );
 
+
+// 2.0.2: a number in a filesize / optimizer payload is not a media ID.
+$optimizer = serialize(
+	[
+		'sizes' => [
+			'full' => [
+				'success'       => true,
+				'original_size' => 61273,
+				'optimized_size'=> 61309,
+			],
+		],
+		'stats' => [
+			'original_size'  => 61273,
+			'optimized_size' => 99,
+			'percent'        => 48,
+		],
+	]
+);
+$ids = OLIMC_Media_Usage_Parser::extract_attachment_ids_from_value( $optimizer, $resolve_path, $is_attachment );
+olimc_test_assert( $ids === [], 'optimizer payload filesizes are not media IDs' );
+
+$attachment_meta = serialize(
+	[
+		'width'    => 1707,
+		'height'   => 2560,
+		'file'     => '2026/02/event-poster-1080-fr.jpg',
+		'filesize' => 61273,
+		'sizes'    => [
+			'medium' => [
+				'file'      => 'event-poster-1080-fr-300x169.jpg',
+				'width'     => 300,
+				'height'    => 169,
+				'filesize'  => 99,
+				'mime-type' => 'image/jpeg',
+			],
+		],
+	]
+);
+$ids = OLIMC_Media_Usage_Parser::extract_attachment_ids_from_value( $attachment_meta, $resolve_path, $is_attachment );
+olimc_test_assert( ! in_array( 61273, $ids, true ) && ! in_array( 99, $ids, true ), 'attachment metadata filesizes are not media IDs' );
+
+$acf_image = serialize(
+	[
+		'ID'       => 61273,
+		'id'       => 61273,
+		'title'    => 'Badge',
+		'url'      => 'https://example.com/wp-content/uploads/2026/02/event-poster-1080-fr.jpg',
+		'width'    => 1080,
+		'height'   => 1920,
+		'filesize' => 99,
+	]
+);
+$ids = OLIMC_Media_Usage_Parser::extract_attachment_ids_from_value( $acf_image, $resolve_path, $is_attachment );
+olimc_test_assert( $ids === [ 61273 ], 'ACF image array: only the id, not a coincidental filesize' );
+
+$repeater_row = serialize(
+	[
+		[
+			'image'        => 61273,
+			'image_mobile' => 61309,
+			'width'        => 99,
+		],
+	]
+);
+$ids = OLIMC_Media_Usage_Parser::extract_attachment_ids_from_value( $repeater_row, $resolve_path, $is_attachment );
+sort( $ids );
+olimc_test_assert( $ids === [ 61273, 61309 ], 'repeater image and image_mobile keys count; width does not' );
+
+$gallery_csv = serialize( [ 'gallery' => '61273,61309' ] );
+$ids         = OLIMC_Media_Usage_Parser::extract_attachment_ids_from_value( $gallery_csv, $resolve_path, $is_attachment );
+sort( $ids );
+olimc_test_assert( $ids === [ 61273, 61309 ], 'comma-separated IDs under a gallery key' );
+
+$nested_gallery = serialize( [ 'photos' => [ 61273, 61309 ] ] );
+$ids            = OLIMC_Media_Usage_Parser::extract_attachment_ids_from_value( $nested_gallery, $resolve_path, $is_attachment );
+sort( $ids );
+olimc_test_assert( $ids === [ 61273, 61309 ], 'packed ID list under a photos key' );
+
+$dimensions = serialize( [ 'size' => [ 61273, 99 ] ] );
+$ids        = OLIMC_Media_Usage_Parser::extract_attachment_ids_from_value( $dimensions, $resolve_path, $is_attachment );
+olimc_test_assert( $ids === [], 'a packed pair under a non-gallery key (dimensions) is not a list of IDs' );
+
+$logo = serialize( [ 'custom_logo' => 37455 ] );
+$ids  = OLIMC_Media_Usage_Parser::extract_attachment_ids_from_value( $logo, $resolve_path, $is_attachment );
+olimc_test_assert( $ids === [ 37455 ], 'custom_logo is an ID context' );
+
+olimc_test_assert( OLIMC_Media_Usage_Parser::is_id_context_key( 'image' ), 'image is an ID context key' );
+olimc_test_assert( OLIMC_Media_Usage_Parser::is_id_context_key( 'components_0_cards_1_image' ), 'ACF nested *_image key is an ID context' );
+olimc_test_assert( ! OLIMC_Media_Usage_Parser::is_id_context_key( 'filesize' ), 'filesize is not an ID context key' );
+olimc_test_assert( ! OLIMC_Media_Usage_Parser::is_id_context_key( 'original_size' ), 'original_size is not an ID context key' );
+olimc_test_assert( ! OLIMC_Media_Usage_Parser::is_id_context_key( 'post_id' ), 'post_id is not a media ID context' );
+
+// Numeric array keys that are attachment IDs still count when $count_keys is on (custom fields).
+$keyed = serialize( [ 61273 => 'used' ] );
+$ids   = OLIMC_Media_Usage_Parser::extract_attachment_ids_from_value( $keyed, $resolve_path, $is_attachment, true );
+olimc_test_assert( $ids === [ 61273 ], 'numeric array key that is an attachment ID counts when count_keys is on' );
+$ids = OLIMC_Media_Usage_Parser::extract_attachment_ids_from_value( $keyed, $resolve_path, $is_attachment, false );
+olimc_test_assert( $ids === [], 'numeric array key does not count when count_keys is off' );
+
 if ( $failures > 0 ) {
 	echo "\n{$failures} test(s) failed.\n";
 	exit( 1 );

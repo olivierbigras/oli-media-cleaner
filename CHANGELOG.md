@@ -2,6 +2,18 @@
 
 All notable changes to Oli Media Cleaner will be documented in this file.
 
+## [2.0.2] - 2026-12-02
+
+### Fixed
+- When a person deletes a media that is still in use (or protected, or shared, or whose check could not finish), the edit screen now says why and lists the posts or pages that use it, instead of the generic WordPress error "Error in deleting the attachment." The Media Library alert uses the same wording.
+- Custom fields of revisions no longer count as a use, so a media removed from a page can be deleted once its revisions are the only remaining reference.
+- A number stored in a serialized meta value (a filesize, a width, an optimizer payload) is no longer taken for a media ID. Only values in an ID context count: known keys (`id`, `image`, `attachment_id`, ACF image/file/gallery fields…), a packed list of IDs, or (in custom fields) a numeric array key that is itself an attachment ID.
+
+## [2.0.1] - 2026-11-26
+
+### Fixed
+- On a narrow screen, hide the "Preview" column label that WordPress draws over the thumbnail (it was truncated to "Pr…", or "Ap…" in French).
+
 ## [2.0.0] - 2026-11-17
 
 ### Added

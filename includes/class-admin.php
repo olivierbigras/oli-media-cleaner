@@ -35,6 +35,7 @@ class OLIMC_Admin {
         add_filter('pre_trash_post', [ __CLASS__, 'pre_trash_post' ], 0, 3);
         add_filter('wp_delete_file', [ __CLASS__, 'preserve_shared_upload_file' ], 100);
         add_action('delete_attachment', [ __CLASS__, 'on_delete_attachment' ], 0);
+        add_filter('media_view_strings', [ __CLASS__, 'error_deleting_text' ], 20);
 
         // Real quarantine: hidden status, preview endpoint, deletion guards.
         OLIMC_Quarantine::init();
@@ -401,6 +402,13 @@ class OLIMC_Admin {
     private static $unverified = [];
 
     /**
+     * Why the last check of a media said "keep" (protected, shared, unverified, in_use, no_scan, filter).
+     *
+     * @var array<int,string>
+     */
+    private static $keep_reason = [];
+
+    /**
      * Did the last check of this media fail to finish, rather than find a use?
      *
      * @param int $post_id Attachment ID.
@@ -419,17 +427,19 @@ class OLIMC_Admin {
     public static function must_keep_attachment_files( $post_id ) {
         $post_id = (int) $post_id;
         $keep = false;
-        unset(self::$unverified[ $post_id ]);
+        unset(self::$unverified[ $post_id ], self::$keep_reason[ $post_id ]);
 
         if ($post_id > 0) {
             // Check protection first (cheapest check)
             if (self::is_attachment_protected($post_id)) {
                 $keep = true;
+                self::$keep_reason[ $post_id ] = 'protected';
             } else {
                 $scanner = new OLIMC_Scanner();
                 $shared = $scanner->shared_relative_upload_paths($post_id);
                 if ($shared === null || $shared !== []) {
                     $keep = true;
+                    self::$keep_reason[ $post_id ] = $shared === null ? 'unverified' : 'shared';
                     if ($shared === null) {
                         self::$unverified[ $post_id ] = true;
                     }
@@ -437,6 +447,7 @@ class OLIMC_Admin {
                     $in_use = $scanner->is_attachment_in_use_now($post_id);
                     if ($in_use === true || $in_use === null) {
                         $keep = true;
+                        self::$keep_reason[ $post_id ] = $in_use === true ? 'in_use' : 'unverified';
                     }
                     if ($in_use === null) {
                         self::$unverified[ $post_id ] = true;
@@ -444,6 +455,7 @@ class OLIMC_Admin {
                     $scan_date = get_option('olimc_scan_date', '');
                     if ( ! $keep && empty($scan_date) && $in_use !== false) {
                         $keep = true;
+                        self::$keep_reason[ $post_id ] = 'no_scan';
                     }
                 }
             }
@@ -470,6 +482,7 @@ class OLIMC_Admin {
         }
         $post_id = isset($post->ID) ? (int) $post->ID : 0;
         if (self::must_keep_attachment_files($post_id)) {
+            self::explain_refusal($post_id);
             return false;
         }
         return null;
@@ -496,9 +509,135 @@ class OLIMC_Admin {
         }
         $post_id = isset($post->ID) ? (int) $post->ID : 0;
         if (self::must_keep_attachment_files($post_id)) {
+            self::explain_refusal($post_id);
             return false;
         }
         return null;
+    }
+
+    /**
+     * Is this request a person deleting a media from a core screen (edit screen, list, bulk action)?
+     *
+     * The Media Library modal and grid delete through AJAX: they cannot show a page, see error_deleting_text().
+     *
+     * @return bool
+     */
+    private static function is_core_screen_delete() {
+        if ( ! function_exists('is_admin') || ! is_admin() ) {
+            return false;
+        }
+        if ( ( function_exists('wp_doing_ajax') && wp_doing_ajax() ) || ( defined('DOING_AJAX') && DOING_AJAX ) ) {
+            return false;
+        }
+        if ( defined('DOING_CRON') && DOING_CRON ) {
+            return false;
+        }
+        // WP-CLI has no screen: a script that deletes media gets the plain `false`, unless a test turns this on.
+        if (defined('WP_CLI') && WP_CLI && ! ( function_exists('apply_filters') && apply_filters('olimc_explain_refusal_in_cli', false) )) {
+            return false;
+        }
+        global $pagenow;
+        return in_array($pagenow, [ 'post.php', 'upload.php', 'edit.php' ], true);
+    }
+
+    /**
+     * Posts, pages and options-free places that still use this media (best effort, a few lines).
+     *
+     * @param int $post_id Attachment ID.
+     * @return string[] Escaped HTML list items.
+     */
+    private static function usage_lines( $post_id ) {
+        global $wpdb;
+        $post_id = (int) $post_id;
+        $ids     = [];
+        // Custom fields that hold the ID alone (an ACF image field, a featured image). Revisions are not a use.
+        $meta = $wpdb->get_col($wpdb->prepare( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- targeted lookup for the refusal message, not a cached loop.
+            "SELECT DISTINCT m.post_id FROM {$wpdb->postmeta} m INNER JOIN {$wpdb->posts} p ON p.ID = m.post_id
+             WHERE m.meta_value = %s AND m.meta_key NOT LIKE %s AND p.post_type NOT IN ('revision', 'attachment') AND p.post_status != 'trash' LIMIT 5",
+            (string) $post_id,
+            '\\_%'
+        ));
+        $thumb = $wpdb->get_col($wpdb->prepare( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- targeted lookup for the refusal message, not a cached loop.
+            "SELECT m.post_id FROM {$wpdb->postmeta} m INNER JOIN {$wpdb->posts} p ON p.ID = m.post_id
+             WHERE m.meta_key = '_thumbnail_id' AND m.meta_value = %s AND p.post_type NOT IN ('revision', 'attachment') LIMIT 5",
+            (string) $post_id
+        ));
+        $body = $wpdb->get_col($wpdb->prepare( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- targeted lookup for the refusal message, not a cached loop.
+            "SELECT ID FROM {$wpdb->posts} WHERE post_type NOT IN ('revision', 'attachment') AND post_status != 'trash' AND post_content LIKE %s LIMIT 5",
+            '%' . $wpdb->esc_like('wp-image-' . $post_id) . '%'
+        ));
+        foreach (array_merge((array) $meta, (array) $thumb, (array) $body) as $found) {
+            $ids[ (int) $found ] = true;
+        }
+        $lines = [];
+        foreach (array_slice(array_keys($ids), 0, 5) as $used_in) {
+            $title = get_the_title($used_in);
+            $label = ( $title !== '' ? $title : '#' . $used_in );
+            $link  = get_edit_post_link($used_in);
+            $lines[] = $link
+                ? '<a href="' . esc_url($link) . '">' . esc_html($label) . '</a>'
+                : esc_html($label);
+        }
+        return $lines;
+    }
+
+    /**
+     * Say why a media is kept, instead of the generic core error, when a person deletes it from a core screen.
+     *
+     * @param int $post_id Attachment ID.
+     */
+    private static function explain_refusal( $post_id ) {
+        if ( ! self::is_core_screen_delete()) {
+            return;
+        }
+        $reason = isset(self::$keep_reason[ $post_id ]) ? self::$keep_reason[ $post_id ] : 'filter';
+        switch ($reason) {
+            case 'protected':
+                $why = __('It is marked as protected ("Keep"). Untick "Keep" on the media screen first.', 'oli-media-cleaner');
+                break;
+            case 'shared':
+                $why = __('Its file is shared with another media: deleting it would break that media.', 'oli-media-cleaner');
+                break;
+            case 'unverified':
+                $why = __('The check of where it is used could not finish, so it is kept to be safe. Try again in a moment.', 'oli-media-cleaner');
+                break;
+            case 'no_scan':
+                $why = __('No scan has run yet, so the plugin cannot tell whether it is used. Run a scan, or check where it is used.', 'oli-media-cleaner');
+                break;
+            case 'in_use':
+                $why = __('It is still used on the site. Remove it from the places that use it first, then delete it.', 'oli-media-cleaner');
+                break;
+            default:
+                $why = __('A rule on this site keeps it.', 'oli-media-cleaner');
+        }
+        $html  = '<p>' . esc_html__('This media was not deleted on purpose (Oli Media Cleaner protects media that are still used).', 'oli-media-cleaner') . '</p>';
+        $html .= '<p>' . esc_html($why) . '</p>';
+        if ($reason === 'in_use') {
+            $lines = self::usage_lines($post_id);
+            if ($lines !== []) {
+                $html .= '<p>' . esc_html__('Used in:', 'oli-media-cleaner') . '</p><ul><li>' . implode('</li><li>', $lines) . '</li></ul>';
+            } else {
+                $html .= '<p>' . esc_html__('The place is not a post or a page (a setting, a widget, a term or a theme file).', 'oli-media-cleaner') . '</p>';
+            }
+        }
+        wp_die(
+            $html, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- every part is escaped above.
+            esc_html__('Media kept', 'oli-media-cleaner'),
+            [ 'response' => 409, 'back_link' => true ]
+        );
+    }
+
+    /**
+     * Text of the alert the Media Library shows when a deletion fails (core string "Error in deleting the attachment.").
+     *
+     * @param array $strings Strings of the media views.
+     * @return array
+     */
+    public static function error_deleting_text( $strings ) {
+        if (is_array($strings)) {
+            $strings['errorDeleting'] = __('This media was not deleted. If it is still used on the site, or protected, it is kept on purpose: remove it from the pages that use it first, then try again.', 'oli-media-cleaner');
+        }
+        return $strings;
     }
 
     /**

@@ -238,7 +238,7 @@ class OLIMC_Media_Usage_Parser {
 		if ( self::looks_serialized( $value ) ) {
 			$data = self::safe_unserialize( $value );
 			if ( is_array( $data ) ) {
-				$found = array_merge( $found, self::extract_attachment_ids_from_array( $data, $resolve_path, $is_attachment_id, $count_keys ) );
+				$found = array_merge( $found, self::extract_attachment_ids_from_array( $data, $resolve_path, $is_attachment_id, $count_keys, true ) );
 			}
 			return array_values( array_unique( array_map( 'intval', $found ) ) );
 		}
@@ -247,7 +247,7 @@ class OLIMC_Media_Usage_Parser {
 		if ( strlen( $value ) > 0 && ( $value[0] === '[' || $value[0] === '{' ) ) {
 			$data = json_decode( $value, true );
 			if ( is_array( $data ) ) {
-				$found = array_merge( $found, self::extract_attachment_ids_from_array( $data, $resolve_path, $is_attachment_id, $count_keys ) );
+				$found = array_merge( $found, self::extract_attachment_ids_from_array( $data, $resolve_path, $is_attachment_id, $count_keys, true ) );
 			}
 		}
 
@@ -263,8 +263,152 @@ class OLIMC_Media_Usage_Parser {
 	 * @param bool     $count_keys       Also count a numeric array key that is an attachment ID.
 	 * @return int[]
 	 */
-	public static function extract_attachment_ids_from_array( array $data, callable $resolve_path, callable $is_attachment_id, $count_keys = false ) {
-		$found = [];
+	/**
+	 * Is this array key a place that stores a media ID (an ACF image/file/gallery
+	 * field, a logo, a thumbnail…), rather than a size, a flag or a timestamp?
+	 *
+	 * @param mixed $key Array key.
+	 * @return bool
+	 */
+	public static function is_id_context_key( $key ) {
+		if ( ! is_string( $key ) || $key === '' ) {
+			return false;
+		}
+		$normalized = strtolower( str_replace( '-', '_', $key ) );
+		$normalized = ltrim( $normalized, '_' );
+		$parts      = array_values( array_filter( explode( '_', $normalized ), 'strlen' ) );
+		if ( $parts === [] ) {
+			return false;
+		}
+		$last = $parts[ count( $parts ) - 1 ];
+		// Dimensions, filesizes and optimizer stats are never an ID context.
+		static $stats = [
+			'width' => true, 'height' => true, 'size' => true, 'filesize' => true,
+			'alt' => true, 'caption' => true, 'title' => true, 'meta' => true,
+			'mime' => true, 'type' => true, 'url' => true, 'sizes' => true,
+			'srcset' => true, 'percent' => true, 'success' => true, 'error' => true,
+			'stats' => true, 'original' => true, 'optimized' => true, 'quality' => true,
+			'bits' => true, 'aperture' => true, 'credit' => true, 'camera' => true,
+			'copyright' => true, 'orientation' => true, 'keywords' => true,
+		];
+		if ( isset( $stats[ $last ] ) ) {
+			return false;
+		}
+		static $media = [
+			'id' => true, 'attachment' => true, 'attachmentid' => true, 'thumbnail' => true,
+			'thumb' => true, 'image' => true, 'img' => true, 'file' => true, 'photo' => true,
+			'picture' => true, 'media' => true, 'logo' => true, 'icon' => true, 'poster' => true,
+			'background' => true, 'featured' => true, 'hero' => true, 'cover' => true,
+			'avatar' => true, 'banner' => true, 'gallery' => true,
+		];
+		// "id" / "ids" only counts after a media token (attachment_id, image_id), not after post/user/term.
+		if ( $last === 'id' || $last === 'ids' ) {
+			if ( count( $parts ) === 1 ) {
+				return true;
+			}
+			return isset( $media[ $parts[ count( $parts ) - 2 ] ] );
+		}
+		if ( isset( $media[ $last ] ) ) {
+			return true;
+		}
+		// image_mobile, hero_desktop, logo_dark and other common ACF suffixes.
+		static $qualifiers = [
+			'mobile' => true, 'desktop' => true, 'tablet' => true, 'portrait' => true,
+			'landscape' => true, 'square' => true, 'small' => true, 'large' => true,
+			'hover' => true, 'dark' => true, 'light' => true, 'retina' => true,
+			'featured' => true, 'background' => true, 'bg' => true,
+		];
+		if ( isset( $qualifiers[ $last ] ) ) {
+			foreach ( $parts as $part ) {
+				if ( isset( $media[ $part ] ) ) {
+					return true;
+				}
+			}
+		}
+		// Exact names that are not a single media token (custom_logo, site_icon, header_image is already covered).
+		static $exact = [
+			'custom_logo' => true,
+			'site_icon'   => true,
+			'header_image'=> true,
+		];
+		return isset( $exact[ $normalized ] );
+	}
+
+	public static function is_id_list_context_key( $key ) {
+		if ( self::is_id_context_key( $key ) ) {
+			return true;
+		}
+		if ( ! is_string( $key ) || $key === '' ) {
+			return false;
+		}
+		$normalized = strtolower( str_replace( '-', '_', $key ) );
+		$normalized = ltrim( $normalized, '_' );
+		static $lists = [
+			'ids'         => true,
+			'image_ids'   => true,
+			'file_ids'    => true,
+			'media_ids'   => true,
+			'attachments' => true,
+			'images'      => true,
+			'photos'      => true,
+			'files'       => true,
+			'galleries'   => true,
+		];
+		if ( isset( $lists[ $normalized ] ) ) {
+			return true;
+		}
+		static $suffixes = [ '_ids', '_images', '_photos', '_files', '_attachments', '_galleries' ];
+		foreach ( $suffixes as $suffix ) {
+			$len = strlen( $suffix );
+			if ( strlen( $normalized ) > $len && substr( $normalized, -$len ) === $suffix ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * A packed list of positive integers (keys 0..n-1): the usual storage for a gallery of IDs.
+	 *
+	 * @param array $data Array.
+	 * @return bool
+	 */
+	public static function is_packed_id_list( array $data ) {
+		if ( $data === [] ) {
+			return false;
+		}
+		$i = 0;
+		foreach ( $data as $key => $item ) {
+			if ( $key !== $i ) {
+				return false;
+			}
+			if ( is_array( $item ) || is_object( $item ) || ! is_numeric( $item ) || (int) $item <= 0 ) {
+				return false;
+			}
+			++$i;
+		}
+		return true;
+	}
+
+	/**
+	 * Recursively walk arrays (ACF image array, gallery, repeater rows).
+	 *
+	 * A number counts as a media ID only in an ID context: a known key (id, image,
+	 * attachment_id, an ACF image/file/gallery field…), a packed list of IDs at the
+	 * top level or under a gallery key, or (when $count_keys is on) a numeric array
+	 * key that is itself an attachment ID. A coincidental number in a filesize, a
+	 * width or an optimizer payload is not a use.
+	 *
+	 * @param array    $data             Data.
+	 * @param callable $resolve_path     Path resolver.
+	 * @param callable $is_attachment_id Attachment validator.
+	 * @param bool     $count_keys       Also count a numeric array key that is an attachment ID.
+	 * @param bool     $in_list_context  True when this array is a gallery (top-level packed list, or a list key).
+	 * @return int[]
+	 */
+	public static function extract_attachment_ids_from_array( array $data, callable $resolve_path, callable $is_attachment_id, $count_keys = false, $in_list_context = false ) {
+		$found  = [];
+		$packed = $in_list_context && self::is_packed_id_list( $data );
 
 		foreach ( $data as $key => $item ) {
 			// Custom fields: a numeric array key that is an attachment ID counts as a use (same rule as the
@@ -273,29 +417,27 @@ class OLIMC_Media_Usage_Parser {
 				$found[] = $key;
 			}
 			if ( is_array( $item ) ) {
-				if ( isset( $item['id'] ) && is_numeric( $item['id'] ) ) {
-					$id = (int) $item['id'];
-					if ( $id > 0 && $is_attachment_id( $id ) ) {
-						$found[] = $id;
-					}
-				}
-				if ( isset( $item['ID'] ) && is_numeric( $item['ID'] ) ) {
-					$id = (int) $item['ID'];
-					if ( $id > 0 && $is_attachment_id( $id ) ) {
-						$found[] = $id;
-					}
-				}
-				if ( isset( $item['url'] ) && is_string( $item['url'] ) && self::text_references_uploads( $item['url'] ) ) {
-					$found = array_merge( $found, self::extract_ids_from_uploads_string( $item['url'], $resolve_path ) );
-				}
-				$found = array_merge( $found, self::extract_attachment_ids_from_array( $item, $resolve_path, $is_attachment_id, $count_keys ) );
+				$child_list = self::is_id_list_context_key( $key );
+				$found      = array_merge( $found, self::extract_attachment_ids_from_array( $item, $resolve_path, $is_attachment_id, $count_keys, $child_list ) );
 			} elseif ( is_numeric( $item ) ) {
-				$id = (int) $item;
-				if ( $id > 0 && $is_attachment_id( $id ) ) {
-					$found[] = $id;
+				if ( $packed || self::is_id_context_key( $key ) ) {
+					$id = (int) $item;
+					if ( $id > 0 && $is_attachment_id( $id ) ) {
+						$found[] = $id;
+					}
 				}
-			} elseif ( is_string( $item ) && self::text_references_uploads( $item ) ) {
-				$found = array_merge( $found, self::extract_ids_from_uploads_string( $item, $resolve_path ) );
+			} elseif ( is_string( $item ) ) {
+				if ( ( $packed || self::is_id_context_key( $key ) ) && preg_match( '/^[0-9]+(,[0-9]+)*$/', $item ) ) {
+					foreach ( explode( ',', $item ) as $part ) {
+						$id = (int) $part;
+						if ( $id > 0 && $is_attachment_id( $id ) ) {
+							$found[] = $id;
+						}
+					}
+				}
+				if ( self::text_references_uploads( $item ) ) {
+					$found = array_merge( $found, self::extract_ids_from_uploads_string( $item, $resolve_path ) );
+				}
 			}
 		}
 
