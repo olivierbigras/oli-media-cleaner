@@ -27,6 +27,8 @@ jobs:
             --exclude='.distignore' \
             --exclude='README.md' \
             --exclude='CHANGELOG.md' \
+            --exclude='*.[mM][dD]' \
+            --exclude='*.[mM][aA][rR][kK][dD][oO][wW][nN]' \
             --exclude='node_modules' \
             --exclude='vendor' \
             --exclude='.idea' \
