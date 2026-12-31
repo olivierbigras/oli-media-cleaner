@@ -26,6 +26,8 @@ jobs:
             --exclude='.distignore' \
             --exclude='README.md' \
             --exclude='CHANGELOG.md' \
+            --exclude='*.[mM][dD]' \
+            --exclude='*.[mM][aA][rR][kK][dD][oO][wW][nN]' \
             --exclude='node_modules' \
             --exclude='vendor' \
             --exclude='.idea' \
@@ -47,6 +49,30 @@ jobs:
         run: |
           cd build
           zip -r ../oli-media-cleaner.zip oli-media-cleaner/
+
+      - name: Vérifier absence de fichiers Markdown dans le ZIP
+        run: |
+          python3 - <<'PY'
+          import os
+          import sys
+          import zipfile
+
+          zip_path = "oli-media-cleaner.zip"
+          if not os.path.isfile(zip_path):
+              print(f"::error::ZIP introuvable : {zip_path}")
+              sys.exit(1)
+
+          found = False
+          with zipfile.ZipFile(zip_path) as archive:
+              for name in archive.namelist():
+                  lowered = name.rstrip("/").lower()
+                  if lowered.endswith(".md") or lowered.endswith(".markdown"):
+                      print(f"::error::{name}")
+                      found = True
+
+          if found:
+              sys.exit(1)
+          PY
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
