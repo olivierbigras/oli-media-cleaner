@@ -28,3 +28,7 @@ wporg
 
 # Aucun fichier Markdown dans le paquet de distribution.
 *.markdown
+*.MD
+*.Md
+*.mD
+*.MARKDOWN
