@@ -21,3 +21,7 @@ package.json export-ignore
 package-lock.json export-ignore
 CHANGELOG.md export-ignore
 README.md export-ignore
+
+# Aucun fichier Markdown dans le paquet de distribution.
+*.md export-ignore
+*.markdown export-ignore
